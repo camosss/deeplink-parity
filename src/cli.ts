@@ -32,6 +32,7 @@ Options
   --json                   Machine-readable output on stdout
   --output <file>          Also write the JSON result to a file
   --format github          GitHub Actions annotations (auto-detected on Actions)
+  --fail-on <level>        error (default) · warn to also gate on warnings · never
   --yes                    init only: accept the top suggestion without prompting
   -v, --version            Print the version
   -h, --help               Show this message
@@ -40,6 +41,19 @@ The check reads the repositories and GETs two public well-known files per domain
 it never writes to the repositories it scans. init writes exactly one file
 (deeplink-parity.yml), shows the content first, and asks.
 `
+
+/**
+ * An option left without its value must not run as if it had not been passed: a missing
+ * --sha256 turns the fingerprint check off and still exits 0. An unset CI variable
+ * arrives as an empty string, which is the same mistake
+ */
+function valueOf(flag: string, value: string | undefined): string {
+  if (!value || value.startsWith('-')) {
+    console.error(`error: ${flag} needs a value — see --help`)
+    process.exit(2)
+  }
+  return value
+}
 
 function parseArgs(argv: string[]) {
   const args = argv.slice(2)
@@ -65,14 +79,14 @@ function parseArgs(argv: string[]) {
     else if (arg === '-v' || arg === '--version') version = true
     else if (arg === '--print-routes') printRoutes = true
     else if (arg === '--yes') yes = true
-    else if (arg === '--sha256') sha256 = args[++i]
-    else if (arg === '--well-known') wellKnown = args[++i]
-    else if (arg === '--format') format = args[++i]
-    else if (arg === '--output') output = args[++i]
-    else if (arg === '--config') config = args[++i]
-    else if (arg === '--baseline') baseline = args[++i]
+    else if (arg === '--sha256') sha256 = valueOf(arg, args[++i])
+    else if (arg === '--well-known') wellKnown = valueOf(arg, args[++i])
+    else if (arg === '--format') format = valueOf(arg, args[++i])
+    else if (arg === '--output') output = valueOf(arg, args[++i])
+    else if (arg === '--config') config = valueOf(arg, args[++i])
+    else if (arg === '--baseline') baseline = valueOf(arg, args[++i])
     else if (arg === '--fail-on') {
-      const v = args[++i]
+      const v = valueOf(arg, args[++i])
       if (v !== 'error' && v !== 'warn' && v !== 'never') {
         console.error(`error: --fail-on must be "error", "warn" or "never", got "${v}"`)
         process.exit(2)
