@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { dirname, sep } from 'node:path'
 import { XMLParser } from 'fast-xml-parser'
 import {
   emptyIndex,
@@ -35,29 +36,49 @@ function collectIntentFilters(node: unknown, out: unknown[]) {
   }
 }
 
+interface GradleIds {
+  dir: string
+  bases: string[]
+  suffixes: string[]
+}
+
+async function readGradleIds(path: string): Promise<GradleIds> {
+  const src = await readFile(path, 'utf8')
+  const all = (re: RegExp) => [...src.matchAll(re)].map((m) => m[1])
+  return {
+    dir: dirname(path),
+    bases: all(/\bapplicationId\s*(?:=|\s)\s*["']([^"']+)["']/g),
+    suffixes: all(/\bapplicationIdSuffix\s*(?:=|\s)\s*["']([^"']+)["']/g),
+  }
+}
+
 /**
  * A build type or flavor can append to the base id with `applicationIdSuffix`, and the
  * dev variant is usually what a dev domain's assetlinks file names. Suffixes are applied
  * to every base id so that both `com.example` and `com.example.dev` count as ours.
  */
-function applicationIds(gradleSources: string[]): string[] {
-  const bases = new Set<string>()
-  const suffixes = new Set<string>()
+function withSuffixes(files: GradleIds[]): string[] {
+  const bases = files.flatMap((f) => f.bases)
+  const suffixes = files.flatMap((f) => f.suffixes)
+  return [...new Set([...bases, ...bases.flatMap((b) => suffixes.map((s) => `${b}${s}`))])]
+}
 
-  for (const src of gradleSources) {
-    for (const m of src.matchAll(/\bapplicationId\s*(?:=|\s)\s*["']([^"']+)["']/g)) {
-      bases.add(m[1])
-    }
-    for (const m of src.matchAll(/\bapplicationIdSuffix\s*(?:=|\s)\s*["']([^"']+)["']/g)) {
-      suffixes.add(m[1])
-    }
-  }
+/**
+ * The ids a manifest can ship under. A repository may hold several apps, and accepting
+ * any of their ids would pass a domain whose assetlinks file names the wrong one, so an
+ * app module answers for its own ids only.
+ *
+ * A module that sets no id of its own is a library merged into some app, or an app
+ * configured from a shared build file. Which one is not visible here, so every id counts.
+ */
+function packageIdsFor(manifestPath: string, gradle: GradleIds[]): string[] {
+  const enclosing = gradle.filter((g) => manifestPath.startsWith(g.dir + sep))
+  const nearest = Math.max(...enclosing.map((g) => g.dir.length))
+  const own = enclosing.filter((g) => g.dir.length === nearest)
+  if (!own.some((g) => g.bases.length > 0)) return withSuffixes(gradle)
 
-  const ids = new Set(bases)
-  for (const base of bases) {
-    for (const suffix of suffixes) ids.add(`${base}${suffix}`)
-  }
-  return [...ids]
+  const shared = gradle.filter((g) => g.bases.length === 0 && !own.includes(g))
+  return withSuffixes([...own, ...shared])
 }
 
 export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
@@ -76,8 +97,7 @@ export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
   await indexResValues(gradlePaths, index)
   await indexProperties(await walk(root, (n) => n.endsWith('.properties')), index)
 
-  const gradleSources = await Promise.all(gradlePaths.map((p) => readFile(p, 'utf8')))
-  const packageIds = applicationIds(gradleSources)
+  const gradle = await Promise.all(gradlePaths.map(readGradleIds))
 
   const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' })
   const apps: AndroidApp[] = []
@@ -158,7 +178,7 @@ export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
     if (hosts.size === 0 && unresolved.length === 0) continue
     apps.push({
       manifestPath: displayPath(manifestPath),
-      packageIds,
+      packageIds: packageIdsFor(manifestPath, gradle),
       hosts: [...hosts.values()],
       unresolved,
     })

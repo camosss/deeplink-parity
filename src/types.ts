@@ -72,7 +72,7 @@ export interface AndroidHost {
 
 export interface AndroidApp {
   manifestPath: string
-  /** applicationId plus any flavor-specific overrides */
+  /** applicationId of the module holding this manifest, plus its flavor and suffix variants */
   packageIds: string[]
   hosts: AndroidHost[]
   /** Attribute values that could not be reduced to a literal host */

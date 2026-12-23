@@ -123,3 +123,42 @@ test('hosts that differ only in case are the same domain', async (t) => {
   assert.deepEqual(asked, ['links.example.com', 'links.example.com'])
   assert.deepEqual(findings.filter((f) => f.rule === 'platform-domain-gap'), [])
 })
+
+const packagesByModule = async (root: string) => {
+  const { source } = recordingSource()
+  const { androidApps } = await run({ roots: [root], source })
+  return Object.fromEntries(
+    androidApps.map((a) => [a.manifestPath.split('/src/')[0].split('/').pop(), a.packageIds.sort()]),
+  )
+}
+
+test('each app module is checked against its own applicationId', async (t) => {
+  const root = await project(t, {
+    'customer/build.gradle.kts': 'android { defaultConfig { applicationId = "com.example.customer" } }',
+    'customer/src/main/AndroidManifest.xml': manifest('customer.example.com'),
+    'driver/build.gradle.kts':
+      'android { defaultConfig { applicationId = "com.example.driver" }\n' +
+      'buildTypes { getByName("debug") { applicationIdSuffix = ".dev" } } }',
+    'driver/src/main/AndroidManifest.xml': manifest('driver.example.com'),
+  })
+  assert.deepEqual(await packagesByModule(root), {
+    customer: ['com.example.customer'],
+    driver: ['com.example.driver', 'com.example.driver.dev'],
+  })
+})
+
+// A library manifest is merged into whichever app depends on it, and an id can also be
+// set from a shared build file, so neither may end up with no package to look for
+test('a module without its own applicationId is checked against every app', async (t) => {
+  const root = await project(t, {
+    'build.gradle': 'subprojects { android { buildTypes { debug { applicationIdSuffix ".dev" } } } }',
+    'app/build.gradle': 'android { defaultConfig { applicationId "com.example.app" } }',
+    'app/src/main/AndroidManifest.xml': manifest('app.example.com'),
+    'links/build.gradle': 'android { namespace "com.example.links" }',
+    'links/src/main/AndroidManifest.xml': manifest('links.example.com'),
+  })
+  assert.deepEqual(await packagesByModule(root), {
+    app: ['com.example.app', 'com.example.app.dev'],
+    links: ['com.example.app', 'com.example.app.dev'],
+  })
+})
