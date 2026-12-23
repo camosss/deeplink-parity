@@ -27,6 +27,15 @@ export interface WellKnownSource {
   assetlinks(domain: string): Promise<FetchResult>
 }
 
+/** Node's fetch says only "fetch failed"; whether it was DNS, TLS or a refusal is in the cause. */
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err)
+  const { cause } = err
+  if (!(cause instanceof Error)) return err.message
+  const reason = cause.message || (cause as NodeJS.ErrnoException).code
+  return reason ? `${err.message}: ${reason}` : err.message
+}
+
 /**
  * Apple does not follow redirects when fetching an AASA file, so neither do we —
  * a 3xx here is the finding, not something to chase.
@@ -58,9 +67,7 @@ async function fetchRaw(url: string): Promise<FetchResult> {
       redirected: false,
       error: aborted
         ? `timed out after ${TIMEOUT_MS / 1000}s`
-        : err instanceof Error
-          ? err.message
-          : String(err),
+        : describeError(err),
     }
   } finally {
     clearTimeout(timer)

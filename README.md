@@ -122,7 +122,8 @@ No configuration file. Domains are discovered from your app, then the matching w
 - **A domain is declared on iOS but not Android, or the reverse**
 - **A route is in one platform's route table but not the other's** (with [route parity](#route-parity) set up)
 - An `https` intent-filter has no `autoVerify`
-- A manifest host reference could not be resolved
+- A host could not be resolved — a `@string` with no definition, or a value filled in at build time
+  (`$(APP_DOMAIN)` in entitlements, `${hostName}` in a manifest). It is skipped, never fetched
 - An entitlements file failed to parse — its domains were **not** checked this run
   (a broken file must never read as "no declaration")
 

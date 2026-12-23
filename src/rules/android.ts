@@ -118,13 +118,3 @@ export function checkAndroidHost(
 
   return findings
 }
-
-export function checkAndroidUnresolved(app: AndroidApp): Finding[] {
-  return app.unresolved.map((u) => ({
-    severity: 'warn' as const,
-    rule: 'host-unresolved',
-    message: `Could not resolve host ${u.raw}`,
-    detail: `${u.reason}. This host was skipped.`,
-    source: app.manifestPath,
-  }))
-}

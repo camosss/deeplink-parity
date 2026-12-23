@@ -3,9 +3,10 @@ import { detectExpo } from './discover/expo.js'
 import { discoverIos } from './discover/ios.js'
 import { FETCH_CONCURRENCY, mapLimit } from './fetch/pool.js'
 import type { WellKnownSource } from './fetch/wellKnown.js'
-import { checkAndroidHost, checkAndroidUnresolved } from './rules/android.js'
+import { checkAndroidHost } from './rules/android.js'
 import { checkCrossPlatform, type PlatformView } from './rules/cross.js'
 import { aasaPaths, checkIosDomain } from './rules/ios.js'
+import { unresolvedFindings } from './rules/unresolved.js'
 import { isWildcardDomain, wildcardFinding } from './rules/wildcard.js'
 import { compareRoutes } from './routes/check.js'
 import type { RoutesConfig } from './routes/config.js'
@@ -85,6 +86,10 @@ export async function run({
   // pair — a second target missing from the AASA is exactly the false clean this tool
   // exists to prevent. Domain-level findings that come out identical are deduped below.
   {
+    for (const app of iosApps) {
+      findings.push(...unresolvedFindings(app.unresolved, app.entitlementsPath))
+    }
+
     const allDomains = [...new Set(iosApps.flatMap((a) => a.domains))]
     for (const domain of allDomains.filter(isWildcardDomain)) {
       const declaringApp = iosApps.find((a) => a.domains.includes(domain))
@@ -107,7 +112,9 @@ export async function run({
   }
 
   {
-    for (const app of androidApps) findings.push(...checkAndroidUnresolved(app))
+    for (const app of androidApps) {
+      findings.push(...unresolvedFindings(app.unresolved, app.manifestPath))
+    }
 
     const entries = androidApps.flatMap((app) => app.hosts.map((h) => ({ app, h })))
     const seenWildcards = new Set<string>()

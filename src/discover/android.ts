@@ -7,7 +7,8 @@ import {
   indexStrings,
   resolveRef,
 } from '../resolve/androidResources.js'
-import type { AndroidApp, AndroidHost } from '../types.js'
+import type { AndroidApp, AndroidHost, UnresolvedHost } from '../types.js'
+import { hasPlaceholder } from './placeholder.js'
 import { displayPath, walk } from './walk.js'
 
 const VIEW_ACTION = 'android.intent.action.VIEW'
@@ -87,7 +88,7 @@ export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
     collectIntentFilters(parsed, filters)
 
     const hosts = new Map<string, AndroidHost>()
-    const unresolved: { raw: string; reason: string }[] = []
+    const unresolved: UnresolvedHost[] = []
 
     for (const filter of filters) {
       const node = filter as Record<string, unknown>
@@ -131,6 +132,10 @@ export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
           continue
         }
         for (const host of resolution.values) {
+          if (hasPlaceholder(host)) {
+            unresolved.push({ raw, reason: 'The value comes from a gradle manifest placeholder' })
+            continue
+          }
           const existing = hosts.get(host)
           if (existing) {
             existing.autoVerify ||= autoVerify

@@ -1,23 +1,35 @@
 import { readFile } from 'node:fs/promises'
 
 import plist from 'plist'
-import type { Finding, IosApp } from '../types.js'
+import type { Finding, IosApp, UnresolvedHost } from '../types.js'
+import { hasPlaceholder } from './placeholder.js'
 import { displayPath, walk } from './walk.js'
 
 /**
  * Associated Domains entries look like `applinks:example.com`. A domain may carry
  * query-parameter options (`?mode=developer`) which are not part of the host.
+ *
+ * Xcode expands `$(VARIABLE)` in an entitlements file at build time. The file on disk
+ * does not say what the domain is, so such an entry is reported rather than fetched.
  */
-function parseAssociatedDomains(entries: unknown): string[] {
-  if (!Array.isArray(entries)) return []
+function parseAssociatedDomains(entries: unknown): {
+  domains: string[]
+  unresolved: UnresolvedHost[]
+} {
   const domains: string[] = []
+  const unresolved: UnresolvedHost[] = []
+  if (!Array.isArray(entries)) return { domains, unresolved }
   for (const raw of entries) {
     if (typeof raw !== 'string') continue
     if (!raw.startsWith('applinks:')) continue
     const host = raw.slice('applinks:'.length).split('?')[0].trim()
+    if (hasPlaceholder(host)) {
+      unresolved.push({ raw: host, reason: 'The value comes from a build setting' })
+      continue
+    }
     if (host && !domains.includes(host)) domains.push(host)
   }
-  return domains
+  return { domains, unresolved }
 }
 
 /**
@@ -109,8 +121,10 @@ export async function discoverIos(root: string): Promise<IosDiscovery> {
       continue
     }
     const dict = parsed as Record<string, unknown>
-    const domains = parseAssociatedDomains(dict['com.apple.developer.associated-domains'])
-    if (domains.length === 0) continue
+    const { domains, unresolved } = parseAssociatedDomains(
+      dict['com.apple.developer.associated-domains'],
+    )
+    if (domains.length === 0 && unresolved.length === 0) continue
 
     // pbxproj records the entitlements path relative to SOURCE_ROOT, which is not
     // necessarily the directory being scanned — match on the tail so that pointing at
@@ -122,6 +136,7 @@ export async function discoverIos(root: string): Promise<IosDiscovery> {
       domains,
       bundleId: target.bundleId,
       teamId: target.teamId,
+      unresolved,
     })
   }
   return { apps, findings }
