@@ -27,7 +27,9 @@ function parseAssociatedDomains(entries: unknown): {
       unresolved.push({ raw: host, reason: 'The value comes from a build setting' })
       continue
     }
-    if (host && !domains.includes(host)) domains.push(host)
+    // DNS ignores case, and Android spells the same domain its own way
+    const domain = host.toLowerCase()
+    if (domain && !domains.includes(domain)) domains.push(domain)
   }
   return { domains, unresolved }
 }

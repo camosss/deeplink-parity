@@ -109,3 +109,17 @@ test('a failed fetch names the cause, not just "fetch failed"', async (t) => {
   const res = await networkSource().aasa('gone.example.com')
   assert.equal(res.error, 'fetch failed: getaddrinfo ENOTFOUND gone.example.com')
 })
+
+test('hosts that differ only in case are the same domain', async (t) => {
+  const root = await project(t, {
+    'ios/App.entitlements': entitlements('applinks:Links.Example.com', 'applinks:links.example.com'),
+    'app/src/main/AndroidManifest.xml': manifest('links.example.com', 'LINKS.example.com'),
+  })
+  const { source, asked } = recordingSource()
+  const { findings, domains } = await run({ roots: [root], source })
+
+  assert.deepEqual(domains, ['links.example.com'])
+  // one AASA and one assetlinks request
+  assert.deepEqual(asked, ['links.example.com', 'links.example.com'])
+  assert.deepEqual(findings.filter((f) => f.rule === 'platform-domain-gap'), [])
+})
