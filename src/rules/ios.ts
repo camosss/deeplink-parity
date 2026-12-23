@@ -125,15 +125,18 @@ export function checkIosDomain(app: IosApp, domain: string, res: FetchResult): I
   return { findings, aasa }
 }
 
-/** Flatten the legacy `paths` and current `components` forms into comparable strings. */
+/**
+ * Flatten the legacy `paths` and current `components` forms into comparable strings.
+ * An excluded component takes the legacy `NOT ` spelling, so both forms compare alike.
+ */
 export function aasaPaths(aasa: Aasa): string[] {
   const paths = new Set<string>()
   for (const detail of aasa.details) {
     for (const path of detail.paths ?? []) paths.add(path)
     for (const component of detail.components ?? []) {
       if (!component || typeof component !== 'object') continue
-      const value = (component as Record<string, unknown>)['/']
-      if (typeof value === 'string') paths.add(value)
+      const { '/': value, exclude } = component as Record<string, unknown>
+      if (typeof value === 'string') paths.add(exclude === true ? `NOT ${value}` : value)
     }
   }
   return [...paths]
