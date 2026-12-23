@@ -26,7 +26,7 @@ export interface UnresolvedHost {
 
 export interface IosApp {
   entitlementsPath: string
-  /** Domains declared with the `applinks:` prefix */
+  /** Domains declared with the `applinks:` prefix, lowercased */
   domains: string[]
   bundleId?: string
   teamId?: string
@@ -60,7 +60,7 @@ export interface Aasa {
 }
 
 export interface AndroidHost {
-  /** Resolved literal host */
+  /** Resolved literal host, lowercased */
   host: string
   /** The manifest attribute as written, e.g. `@string/host_onelink` */
   raw: string

@@ -131,11 +131,12 @@ export async function discoverAndroid(root: string): Promise<AndroidApp[]> {
           unresolved.push({ raw, reason: resolution.unresolved ?? 'resolution failed' })
           continue
         }
-        for (const host of resolution.values) {
-          if (hasPlaceholder(host)) {
+        for (const value of resolution.values) {
+          if (hasPlaceholder(value)) {
             unresolved.push({ raw, reason: 'The value comes from a gradle manifest placeholder' })
             continue
           }
+          const host = value.toLowerCase()
           const existing = hosts.get(host)
           if (existing) {
             existing.autoVerify ||= autoVerify
