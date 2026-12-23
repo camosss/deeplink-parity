@@ -18,12 +18,20 @@ export interface Finding {
   baselined?: boolean
 }
 
+/** A declared host that could not be reduced to a literal, so it was not checked */
+export interface UnresolvedHost {
+  raw: string
+  reason: string
+}
+
 export interface IosApp {
   entitlementsPath: string
   /** Domains declared with the `applinks:` prefix */
   domains: string[]
   bundleId?: string
   teamId?: string
+  /** Entries written with a build variable, e.g. `$(APP_DOMAIN)` */
+  unresolved: UnresolvedHost[]
 }
 
 export interface FetchResult {
@@ -68,7 +76,7 @@ export interface AndroidApp {
   packageIds: string[]
   hosts: AndroidHost[]
   /** Attribute values that could not be reduced to a literal host */
-  unresolved: { raw: string; reason: string }[]
+  unresolved: UnresolvedHost[]
 }
 
 export interface AssetlinkStatement {
