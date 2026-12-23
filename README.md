@@ -12,24 +12,28 @@ Checks that what your app **declares** about deep links matches what is actually
 npx deeplink-parity .
 ```
 
+Against the sample project in [`fixtures/sample-cross`](fixtures/sample-cross), it reports
+(shortened at each `…`):
+
 ```
-deeplink-parity v0.8.1 · 3 domain(s) checked
-routes: deeplink-parity.yml (iOS 74 · Android 73)
+deeplink-parity v0.8.2 · 3 domain(s) checked
+routes: fixtures/sample-cross/deeplink-parity.yml (iOS 4 · Android 4)
 
-ERROR  links.example.com
-       AASA responded with 404
-       Universal Links fall through to the browser
-       https://links.example.com/.well-known/apple-app-site-association
-
-WARN   promo.example.com
+ERROR  ios-only.example.com
+       The AASA file does not list ABCDE12345.com.example.sample
+       Declared appIDs: ZZZZZ99999.com.other.app
+       …/well-known/ios-only.example.com/apple-app-site-association
+…
+WARN   ios-only.example.com
        Declared on iOS but not on Android
        The same link opens the app on iOS and the browser on Android
-
+…
 WARN   route-gap
        /events is in the Android route table but not iOS's
-       A /events link navigates on Android and goes nowhere on iOS.
-
-1 error, 2 warn, 0 info
+       A /events link navigates on Android and goes nowhere on iOS. …
+       fixtures/sample-cross/android/app/src/main/java/DeepLinks.kt
+…
+2 error, 4 warn, 2 info
 ```
 
 <br>
@@ -114,7 +118,8 @@ No configuration file. Domains are discovered from your app, then the matching w
 - The AASA file is unreachable, redirects (iOS does not follow redirects), or does not parse
 - The AASA file does not list your `TeamID.bundleID`
 - `assetlinks.json` is unreachable, does not parse, or has no `handle_all_urls` statement
-- `assetlinks.json` does not list your `applicationId`
+- `assetlinks.json` does not list your `applicationId` — with several apps in one repository,
+  each module is checked against its own
 - Your signing fingerprint is missing from `assetlinks.json` (with `--sha256`)
 
 **Warnings** — one platform works and the other does not
@@ -177,7 +182,12 @@ Without it the fingerprint check is skipped and reported as such.
     sha256: ${{ secrets.ANDROID_SHA256 }}
 ```
 
-Findings appear as annotations on the run, and counts are available to later steps:
+Findings appear as annotations on the run. This is the action checking the sample project
+in this repository's own CI (the two Node.js warnings come from GitHub):
+
+![deeplink-parity errors and warnings listed as annotations on a GitHub Actions run](docs/action-annotations.png)
+
+Counts are available to later steps:
 
 ```yaml
 - uses: camosss/deeplink-parity@v1
@@ -356,6 +366,10 @@ read as browser registration rather than deep links.
 
 - **Deferred deep links are out of scope.** Install-then-open attribution is decided at runtime by your attribution SDK's servers. No static check can confirm it, and reporting a pass would be worse than saying nothing.
 - **It does not prove path equivalence.** iOS and Android use different path-matching engines. Differing path sets are reported as `info` with both sides shown, for a human to judge — not asserted as a bug.
+- **It does not see Apple's cached copy.** Since iOS 14, devices get the AASA file from
+  [Apple's CDN](https://developer.apple.com/documentation/xcode/supporting-associated-domains),
+  not from your server. This tool reads your server, so right after a change a device may
+  still be using the previous file.
 - **It does not run your app.** Route parity compares the declared tables; whether a
   handler behind a route actually works, or a dynamically-matched route resolves, only
   shows up on a device.
@@ -368,6 +382,9 @@ read as browser registration rather than deep links.
 npm install
 npm test        # runs fully offline against fixtures/
 npm run typecheck
+
+# the output at the top of this page
+npm run dev -- fixtures/sample-cross --well-known fixtures/sample-cross/well-known
 ```
 
 `fixtures/` holds synthetic iOS and Android projects covering literal hosts, chained
